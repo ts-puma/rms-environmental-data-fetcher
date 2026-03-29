@@ -1,0 +1,15 @@
+#Security
+.env
+company_cookies.json
+
+# Python Virtual Environment
+venv/
+__pycache__/
+
+# Pyinstaller Build Folders
+dist*/
+*.spec
+*.exe
+
+# Others
+Notes.txt
