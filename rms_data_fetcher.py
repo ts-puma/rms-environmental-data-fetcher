@@ -6,32 +6,39 @@ This script is a user-friendly tool to fetch temperature, humidity, and pressure
 Rotronic RMS system.
 Change Log:
 - v1.00: Initial release with core functionality.
+- v1.01: 
+-> Added error handling for network issues and invalid room selection using truststore instead of 
+disabling SSL warnings (by using verify=False) for requests. Added icon support. Updated comments for clarity.
+-> Replaced pyperclip with native tkinter clipboard functions to eliminate external dependencies. 
+-> Replaced toast notifications with messagebox popups for better reliability across different Windows versions. Updated comments and variable names for better readability.
+-> Removed hardcoded credentials and replaced them with .env file support for better security.
 '''
+
 
 # --- STEP 1: IMPORTING THE NECESSARY TOOLS ---
 import os              # Used to check if our cookie file exists on your laptop
 from dotenv import load_dotenv # Used to load environment variables from a .env file (if you choose to use one instead of hardcoding credentials)
 load_dotenv() # Load the proxy settings from the .env file immediately!
+
+# Inject Windows OS certificates into Python's SSL module
+import truststore
+truststore.inject_into_ssl()
+
 import json            # Used to save and read the cookies, and parse the server data
 import threading       # Used to run slow tasks (like scraping) in the background so the GUI doesn't freeze
-import time            # Used to create small delays (like waiting for the notification to finish)
 import tkinter as tk   # The core library that builds the windows, buttons, and dropdowns
 from tkinter import ttk, messagebox # Adds modern-looking widgets and error popups
 import requests        # The library that talks to the server to get our data lightning fast
 from playwright.sync_api import sync_playwright # The library that drives the invisible browser to log in
-import pyperclip       # The library that copies text directly to your Windows clipboard
-from win11toast import toast # The library that makes the Windows pop-up notifications
-import urllib3
-urllib3.disable_warnings(urllib3.exceptions.InsecureRequestWarning)
 
 
 # --- STEP 2: CONFIGURATION VARIABLES ---
 # Think of these as the master settings for your script. 
 LOGIN_URL = "https://rms.rotronic.com/RMS/Login.aspx?ReturnUrl=%2fRMS%2f" # <- UPDATE THIS: Where the username/password goes
 TARGET_URL = "https://rms.rotronic.com/RMS/Layout.aspx/GetLabels" # The hidden API we discovered
-COMPANY_ID = "your_company_id"  # <- UPDATE THIS: Your login ID
-USER_NAME = "your_username"     # <- UPDATE THIS: Your username              
-PASSWORD = "your_password"      # <- UPDATE THIS: Your login password
+COMPANY_ID = os.getenv("RMS_COMPANY_ID") # <- UPDATE THIS: Your login ID
+USER_NAME = os.getenv("RMS_USERNAME")              
+PASSWORD = os.getenv("RMS_PASSWORD")                      # <- UPDATE THIS: Your login password
 COOKIE_FILE = "company_cookies.json"            # The name of the file where we save our "VIP pass"
 
 # This dictionary tells the script which secret 'code' (payload) belongs to which floor.
@@ -134,7 +141,7 @@ def fetch_and_parse_floor(floor_name):
 
     try:
         # 3. Ask the server for the data! (Using POST because we are sending a payload)
-        response = session.post(TARGET_URL, json=payload, verify=False)
+        response = session.post(TARGET_URL, json=payload)
         
         # Check if our VIP pass expired (The server kicks us to the login page)
         if response.status_code in [401, 403] or "login" in response.url.lower():
@@ -247,11 +254,13 @@ def on_submit():
     # Format the string exactly how you wanted it
     final_string = f"{data['T']}, {data['H']}, {global_pressure}hPa"
     
-    # Magically paste it into the Windows clipboard
-    pyperclip.copy(final_string)
+    # Copy the value into the Windows clipboard and flush it to the OS immediately
+    root.clipboard_clear()
+    root.clipboard_append(final_string)
+    root.update()
     
-    # Pop up a nice Windows notification
-    toast("Data Copied!", f"{location}: {final_string}")
+    # Show a confirmation dialog with the copied value
+    messagebox.showinfo("Data Copied!", f"{location}: {final_string}")
 
 def on_auth_click():
     """Triggered if you click 'Authenticate Now'."""
@@ -264,6 +273,8 @@ def on_auth_click():
 # Create the main application window
 root = tk.Tk()
 root.title("Environmental Data Fetcher") # The text at the top of the window
+# Add icon to the window (Make sure to have an 'app_icon.ico' file or change this line to match your icon's name)
+root.iconbitmap("app_icon.ico")          
 root.geometry("350x300")                 # Width x Height in pixels
 root.resizable(False, False)             # Prevent the user from dragging to resize it
 
